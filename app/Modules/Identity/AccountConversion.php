@@ -9,12 +9,14 @@ use App\Modules\Audit\Action;
 use App\Modules\Audit\ActivityLogger;
 use App\Modules\Files\Access\StaffLibraryScope;
 use App\Modules\Files\Models\Folder;
+use App\Modules\Identity\Events\ConvertingAccount;
 use App\Modules\Identity\Ldap\LdapSettings;
 use App\Modules\Identity\Models\Role;
 use App\Modules\Mcp\OAuth\Grants;
 use App\Modules\Platform\Seats\SeatAllowance;
 use App\Modules\Identity\Permissions\SystemRole;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
 use App\Modules\Identity\Social\ProviderLinks;
 use App\Modules\Identity\Social\SocialAccount;
@@ -61,6 +63,8 @@ class AccountConversion
         // which are about changing accounts that exist.
         abort_unless($actor->can('create_clients'), 403);
 
+        $this->askListeners($target, 'to_client');
+
         // The mirror of the promotion above: a demotion takes a client
         // seat and frees a staff one.
         $this->seats->guardClient();
@@ -106,6 +110,8 @@ class AccountConversion
     {
         // See guardToClient(): promoting a client makes a staff account.
         abort_unless($actor->can('create_users'), 403);
+
+        $this->askListeners($target, 'to_staff');
 
         $this->guardSelf($actor, $target);
 
@@ -224,6 +230,23 @@ class AccountConversion
         throw ValidationException::withMessages([
             'role_id' => __('Set a password for this account, or choose another role. At least one administrator must be able to sign in with a password stored here.'),
         ]);
+    }
+
+    /**
+     * A package may refuse a conversion (ConvertingAccount). Its message
+     * lands on `user`, the key the conversion screen renders, like the
+     * other refusals here.
+     *
+     * @throws ValidationException
+     */
+    private function askListeners(User $target, string $direction): void
+    {
+        $event = new ConvertingAccount($target, $direction);
+        Event::dispatch($event);
+
+        if ($event->refused()) {
+            throw ValidationException::withMessages(['user' => $event->refusal]);
+        }
     }
 
     /**
