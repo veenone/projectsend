@@ -325,3 +325,28 @@ test('password links are refused where staff must sign in through a provider', f
     $this->actingAs($this->admin)->get('/users/convert')
         ->assertInertia(fn ($page) => $page->where('password_links_available', false));
 });
+
+// A package's refusal (ConvertingAccount) is a refusal like any other: that
+// account is skipped with the package's reason, and the rest go ahead.
+test('an account a package refuses to convert is skipped with its reason', function () {
+    [$kept, $converted] = User::factory()->role(SystemRole::Uploader)->count(2)->create()->all();
+
+    Illuminate\Support\Facades\Event::listen(
+        App\Modules\Identity\Events\ConvertingAccount::class,
+        function (App\Modules\Identity\Events\ConvertingAccount $event) use ($kept): void {
+            if ($event->account->is($kept)) {
+                $event->refuse('Holds archived evidence.');
+            }
+        },
+    );
+
+    $this->actingAs($this->admin)
+        ->post('/users/convert/bulk', ['direction' => 'to_client', 'ids' => [$kept->id, $converted->id]])
+        ->assertRedirect()
+        ->assertSessionHas('conversion_report', fn (array $report): bool => count($report['converted']) === 1
+            && $report['skipped'][0]['id'] === $kept->id
+            && $report['skipped'][0]['reason'] === 'Holds archived evidence.');
+
+    expect($kept->refresh()->isStaff())->toBeTrue()
+        ->and($converted->refresh()->isClient())->toBeTrue();
+});
