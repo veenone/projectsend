@@ -66,6 +66,7 @@ class LdapSettingsController extends Controller
                 'sync_daily' => $ldap->sync_daily,
                 'sync_deactivates_missing' => $ldap->sync_deactivates_missing,
                 'sync_restores_deleted' => $ldap->sync_restores_deleted,
+                'staff_sign_in' => $ldap->staff_sign_in,
             ],
             'encryptions' => array_map(
                 fn (LdapEncryption $e): array => [
@@ -109,6 +110,9 @@ class LdapSettingsController extends Controller
             'sync_daily' => ['sometimes', 'boolean'],
             'sync_deactivates_missing' => ['sometimes', 'boolean'],
             'sync_restores_deleted' => ['sometimes', 'boolean'],
+            // `sometimes`, so a caller written before this setting existed
+            // leaves it as it is instead of being refused.
+            'staff_sign_in' => ['sometimes', 'boolean'],
         ]);
 
         $ldap = LdapSettings::current();
@@ -131,6 +135,10 @@ class LdapSettingsController extends Controller
             'sync_deactivates_missing' => (bool) ($validated['sync_deactivates_missing'] ?? $ldap->sync_deactivates_missing),
             'sync_restores_deleted' => (bool) ($validated['sync_restores_deleted'] ?? $ldap->sync_restores_deleted),
         ]);
+
+        if (array_key_exists('staff_sign_in', $validated)) {
+            $ldap->staff_sign_in = (bool) $validated['staff_sign_in'];
+        }
 
         // Blank means "leave it alone", so editing the host does not wipe
         // the credential.
