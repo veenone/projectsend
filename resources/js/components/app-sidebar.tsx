@@ -5,8 +5,18 @@ import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, Sid
 import { useTranslation } from '@/hooks/use-translation';
 import { type NavGroup, type SharedData } from '@/types';
 import { Link, usePage } from '@inertiajs/react';
-import { Activity, ArrowLeftRight, BookOpen, Boxes, Contact, Download, FileCode, FileText, FileWarning, History, KeyRound, LayoutGrid, ListChecks, MailPlus, MessageSquare, Settings, ShieldAlert, ShieldCheck, Tags, Upload, UserCheck, UserPlus, Users } from 'lucide-react';
+import { Activity, Archive, ArrowLeftRight, BookOpen, Boxes, Contact, Download, FileCode, FileText, FileWarning, History, KeyRound, LayoutGrid, ListChecks, type LucideIcon, MailPlus, MessageSquare, Puzzle, Settings, ShieldAlert, ShieldCheck, Tags, Upload, UserCheck, UserPlus, Users } from 'lucide-react';
 import AppLogo from './app-logo';
+
+// The glyphs a package may name for its sidebar link (lucide names, as
+// sent in ResolvingNavigationLinks). The list is short on purpose:
+// importing lucide's whole set would add every icon to the bundle. A name
+// that is missing here, or no name, gets the puzzle piece, so the
+// collapsed sidebar never shows an empty row. Add a line when a package
+// needs another.
+const CONTRIBUTED_ICONS: Record<string, LucideIcon> = {
+    archive: Archive,
+};
 
 export function AppSidebar() {
     const { t } = useTranslation();
@@ -278,6 +288,7 @@ export function AppSidebar() {
             items: extra_nav_links.map((link) => ({
                 title: link.title,
                 url: link.url,
+                icon: CONTRIBUTED_ICONS[link.icon ?? ''] ?? Puzzle,
                 external: link.external,
             })),
         });
