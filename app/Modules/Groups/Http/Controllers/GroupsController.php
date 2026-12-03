@@ -9,7 +9,10 @@ use App\Models\User;
 use App\Modules\Audit\Action;
 use App\Modules\Audit\ActivityLogger;
 use App\Modules\Files\Access\StaffLibraryScope;
+use App\Modules\Files\Storage\UploadLocations;
 use App\Modules\Groups\Models\Group;
+use App\Modules\Platform\Settings\ExternalStorageConfigApplier;
+use App\Modules\Platform\Settings\StorageLocation;
 use App\Support\Pagination;
 use App\Support\PublicUrl;
 use App\Support\Rules;
@@ -26,6 +29,8 @@ class GroupsController extends Controller
         private readonly ActivityLogger $activity,
         private readonly PublicUrl $publicUrl,
         private readonly StaffLibraryScope $scope,
+        private readonly ExternalStorageConfigApplier $storageLocations,
+        private readonly UploadLocations $uploadLocations,
     ) {}
 
     public function index(Request $request): Response
@@ -154,7 +159,40 @@ class GroupsController extends Controller
                     'name' => $client->name,
                     'email' => $client->email,
                 ])->all(),
+            'storage' => $this->storageProps($viewer, $group),
         ]);
+    }
+
+    /**
+     * The group's Storage tab. Null where this edition has no storage
+     * locations to give. Locations that no longer accept uploads are not
+     * offered; the ones this group still holds are named so the screen can
+     * say why they are missing.
+     *
+     * @return array{can_assign: bool, options: list<array{id: int, name: string, local: bool, location: string}>, hidden_names: list<string>, assigned_ids: list<int>, members_count: int}|null
+     */
+    private function storageProps(User $viewer, Group $group): ?array
+    {
+        if (! $this->storageLocations->permitted()) {
+            return null;
+        }
+
+        $locations = StorageLocation::query()->orderByDesc('is_default')->orderBy('name')->get();
+        $accepting = $locations->where('accepts_uploads', true);
+        $assigned = $group->storageLocations()->pluck('storage_locations.id')->all();
+
+        return [
+            'can_assign' => $this->uploadLocations->canAssign($viewer),
+            'options' => array_values($accepting->map(fn (StorageLocation $location): array => [
+                'id' => $location->id,
+                'name' => $location->name,
+                'local' => $location->isLocal(),
+                'location' => $location->location(),
+            ])->all()),
+            'hidden_names' => array_values($locations->where('accepts_uploads', false)->whereIn('id', $assigned)->map(fn (StorageLocation $l): string => $l->name)->all()),
+            'assigned_ids' => array_values($accepting->whereIn('id', $assigned)->map(fn (StorageLocation $l): int => $l->id)->all()),
+            'members_count' => $group->members()->count(),
+        ];
     }
 
     public function update(Request $request, Group $group): RedirectResponse

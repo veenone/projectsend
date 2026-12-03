@@ -19,6 +19,14 @@ class PermissionChecker
     private array $granted = [];
 
     /**
+     * Every key stored for a role id, registered or not, loaded once per
+     * request for allowsKey().
+     *
+     * @var array<int, array<string, int>>
+     */
+    private array $stored = [];
+
+    /**
      * The one user whose permissions are capped, the API token they are
      * calling with, and the keys a token can be granted at all. See
      * LimitPermissionsToToken.
@@ -92,6 +100,36 @@ class PermissionChecker
         }
 
         return isset($this->grantedFor($role)[$permission->value]);
+    }
+
+    /**
+     * The same answer as allows() for a key a package registered through
+     * ExtraPermissions: administrators hold it, anyone else needs the row.
+     * Capped by the API token like a core key, once a route names it.
+     */
+    public function allowsKey(User $user, string $key): bool
+    {
+        if (! $this->withinCeiling($user, $key)) {
+            return false;
+        }
+
+        $role = $user->role;
+
+        if ($role === null) {
+            return false;
+        }
+
+        if ($role->is_administrator) {
+            return true;
+        }
+
+        $this->stored[$role->id] ??= RolePermission::query()
+            ->where('role_id', $role->id)
+            ->pluck('permission')
+            ->flip()
+            ->all();
+
+        return isset($this->stored[$role->id][$key]);
     }
 
     /**

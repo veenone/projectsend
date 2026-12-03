@@ -241,6 +241,23 @@
                                         ],
                                         "description": "The file's path inside a folder uploaded whole, such as\n\"Project_A/Drawings/plan.pdf\". Each folder in it is found, or\ncreated, inside folder_id, and the file goes in the last one.\nCreating a folder needs permission to create folders. Ignored\ntogether with previous_file_id.",
                                         "maxLength": 4096
+                                    },
+                                    "storage_location_id": {
+                                        "type": [
+                                            "integer",
+                                            "null"
+                                        ]
+                                    },
+                                    "context_key": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "maxLength": 64
+                                    },
+                                    "context_id": {
+                                        "type": "string",
+                                        "maxLength": 191
                                     }
                                 },
                                 "required": [
@@ -4318,6 +4335,13 @@
                     "account.converted_to_staff",
                     "client.self_registered",
                     "ldap.client_provisioned",
+                    "ldap.client_imported",
+                    "ldap.client_deactivated",
+                    "ldap.client_restored",
+                    "ldap.sync_run",
+                    "ldap.sync_stopped",
+                    "ldap.sync_cancelled",
+                    "ldap.client_reactivated",
                     "social.client_provisioned",
                     "social.account_linked",
                     "social.account_unlinked",

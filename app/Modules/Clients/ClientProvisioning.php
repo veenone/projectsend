@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Modules\Clients;
 
 use App\Models\User;
-use App\Modules\Audit\Action;
 use App\Modules\Audit\ActivityLogger;
+use App\Modules\Audit\LogAction;
 use App\Modules\Clients\Notifications\AdminClientRegisteredNotification;
 use App\Modules\Groups\Models\Group;
 use App\Modules\Identity\AuthSource;
@@ -88,18 +88,22 @@ class ClientProvisioning
      *                               parameter of the same name; a caller
      *                               with no quota to offer (the public
      *                               registration form, LDAP) leaves it at 0.
+     * @param  bool  $notify  False for a bulk import (the directory sync),
+     *                        which reports once for the whole run rather
+     *                        than emailing and ringing staff per account.
      */
     public function provision(
         string $name,
         string $email,
         string $password,
-        Action $action,
+        LogAction $action,
         AuthSource $source = AuthSource::Local,
         ?string $ldapDn = null,
         ?bool $autoApprove = null,
         array $context = [],
         int $storageQuotaMb = 0,
         bool $emailProven = false,
+        bool $notify = true,
     ): User {
         $autoApprove ??= $this->autoApproves();
 
@@ -146,8 +150,11 @@ class ClientProvisioning
         $this->activity->log($action, $client, $client, $context);
 
         $this->joinAutoGroup($client);
-        $this->notifyAdministrators($client, pending: ! $autoApprove);
-        $this->notifyStaffInApp($client);
+
+        if ($notify) {
+            $this->notifyAdministrators($client, pending: ! $autoApprove);
+            $this->notifyStaffInApp($client);
+        }
 
         return $client;
     }

@@ -12,6 +12,7 @@ use App\Modules\Identity\Erasure\ErasureSchedule;
 use App\Modules\Identity\Models\Role;
 use App\Modules\Mcp\OAuth\Grants;
 use App\Modules\Platform\Seats\SeatAllowance;
+use App\Modules\Identity\Permissions\ExtraPermissions;
 use App\Modules\Identity\Permissions\Permission;
 use App\Modules\Identity\Permissions\PermissionChecker;
 use App\Modules\Identity\Permissions\SystemRole;
@@ -44,6 +45,7 @@ class StaffAccounts
         private readonly ErasureSchedule $erasure,
         private readonly SeatAllowance $seats,
         private readonly StaffLibraryScope $library,
+        private readonly ExtraPermissions $extraPermissions,
     ) {}
 
     /**
@@ -83,8 +85,14 @@ class StaffAccounts
             }
         }
 
-        $known = array_map(fn (Permission $permission): string => $permission->value, Permission::cases());
-        $held = $this->permissions->grantedKeys($actor);
+        // Registered keys count as vocabulary too. grantedKeys() leaves them
+        // out, so whether the actor holds one is asked of allowsKey().
+        $extra = array_keys($this->extraPermissions->all());
+        $known = [...array_map(fn (Permission $permission): string => $permission->value, Permission::cases()), ...$extra];
+        $held = [
+            ...$this->permissions->grantedKeys($actor),
+            ...array_filter($extra, fn (string $key): bool => $this->permissions->allowsKey($actor, $key)),
+        ];
 
         // Keys no longer in the vocabulary grant nothing, so they are not
         // asked about (PermissionChecker ignores them the same way).
@@ -244,6 +252,33 @@ class StaffAccounts
                 'role_id' => __('This is the last active administrator account.'),
             ]);
         }
+
+        // The same rule one step earlier. Administrators who sign in
+        // through a directory or a provider depend on something outside
+        // this application, so the last one with a password stored here
+        // stays: they are who gets in when that something is down. Only
+        // installations that promoted such an account to administrator
+        // can meet this.
+        if ($user->auth_source === AuthSource::Local && ! $this->hasLocalAdministrator(except: $user)) {
+            throw ValidationException::withMessages([
+                'role_id' => __('This is the last administrator who signs in with a password stored here. The others sign in through your directory or a provider.'),
+            ]);
+        }
+    }
+
+    /**
+     * Whether an active administrator other than this account signs in
+     * with a password this application checks itself.
+     */
+    public function hasLocalAdministrator(User $except): bool
+    {
+        return User::query()
+            ->whereKeyNot($except->id)
+            ->where('type', UserType::Staff)
+            ->where('active', true)
+            ->where('auth_source', AuthSource::Local->value)
+            ->whereHas('role', fn ($query) => $query->where('is_administrator', true))
+            ->exists();
     }
 
     public function isAdministratorRole(?int $roleId): bool
@@ -366,8 +401,11 @@ class StaffAccounts
 
             // A password now signs this account in, so it no longer rests
             // on a provider: the same moment NewPasswordController records,
-            // and what lets ProviderLinks end the links below.
-            if ($user->auth_source === AuthSource::Social) {
+            // and what lets ProviderLinks end the links below. The same
+            // for staff who kept their directory sign-in at promotion:
+            // this is how an administrator moves one to a local password,
+            // and without it the hash just written would never be read.
+            if ($user->auth_source !== AuthSource::Local) {
                 $user->auth_source = AuthSource::Local;
             }
         }

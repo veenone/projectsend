@@ -262,6 +262,9 @@ Route::middleware('auth')->group(function () {
             Route::middleware('password.confirm')->group(function () {
                 Route::patch('system/settings/ldap', [LdapSettingsController::class, 'update'])->name('system-settings.ldap.update');
                 Route::post('system/settings/ldap/test', [LdapSettingsController::class, 'test'])->name('system-settings.ldap.test');
+                Route::post('system/settings/ldap/sync', [LdapSettingsController::class, 'sync'])->name('system-settings.ldap.sync');
+                Route::post('system/settings/ldap/sync/cancel', [LdapSettingsController::class, 'cancelSync'])->name('system-settings.ldap.sync.cancel');
+                Route::post('system/settings/ldap/sync/reactivate', [LdapSettingsController::class, 'reactivate'])->name('system-settings.ldap.sync.reactivate');
             });
 
             // Outside any capability: group for the same reason as LDAP above.
@@ -329,6 +332,12 @@ Route::middleware('auth')->group(function () {
                 ->middleware('password.confirm')->name('system-settings.storage.update');
             Route::post('system/settings/storage/test', [ExternalStorageSettingsController::class, 'testConnection'])
                 ->middleware('password.confirm')->name('system-settings.storage.test');
+            Route::post('system/settings/storage/locations', [ExternalStorageSettingsController::class, 'store'])
+                ->middleware('password.confirm')->name('system-settings.storage.locations.store');
+            Route::patch('system/settings/storage/locations/{location}', [ExternalStorageSettingsController::class, 'updateLocation'])
+                ->middleware('password.confirm')->name('system-settings.storage.locations.update');
+            Route::delete('system/settings/storage/locations/{location}', [ExternalStorageSettingsController::class, 'destroy'])
+                ->middleware('password.confirm')->name('system-settings.storage.locations.destroy');
         });
 
         // Both editions since 2026-08-28, and gated all-or-nothing like

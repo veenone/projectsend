@@ -28,6 +28,10 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $username_attribute
  * @property bool $auto_provision
  * @property bool $auto_approve
+ * @property bool $sync_daily
+ * @property bool $sync_deactivates_missing
+ * @property bool $sync_restores_deleted
+ * @property bool $staff_sign_in
  */
 class LdapSettings extends Model
 {
@@ -47,6 +51,10 @@ class LdapSettings extends Model
         'name_attribute' => 'cn',
         'auto_provision' => false,
         'auto_approve' => false,
+        'sync_daily' => false,
+        'sync_deactivates_missing' => false,
+        'sync_restores_deleted' => false,
+        'staff_sign_in' => false,
     ];
 
     protected function casts(): array
@@ -58,6 +66,10 @@ class LdapSettings extends Model
             'bind_password' => 'encrypted',
             'auto_provision' => 'boolean',
             'auto_approve' => 'boolean',
+            'sync_daily' => 'boolean',
+            'sync_deactivates_missing' => 'boolean',
+            'sync_restores_deleted' => 'boolean',
+            'staff_sign_in' => 'boolean',
         ];
     }
 
@@ -91,5 +103,18 @@ class LdapSettings extends Model
     {
         return $this->usable()
             && is_string($this->username_attribute) && $this->username_attribute !== '';
+    }
+
+    /**
+     * Whether a staff account that was promoted from a directory client
+     * may keep signing in with its directory password.
+     *
+     * This never lets the directory create a staff account, and it never
+     * applies to a staff account with a password of its own: see
+     * LdapAuthenticator::servesAccount().
+     */
+    public function allowsStaffSignIn(): bool
+    {
+        return $this->usable() && $this->staff_sign_in;
     }
 }

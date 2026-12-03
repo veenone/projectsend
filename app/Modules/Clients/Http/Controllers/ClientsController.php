@@ -20,6 +20,8 @@ use App\Modules\Clients\Models\ClientCustomFieldValue;
 use App\Modules\Clients\Notifications\ClientAccountEditedNotification;
 use App\Modules\Clients\Notifications\ClientWelcomeNotification;
 use App\Modules\Files\DeletedAccountContent;
+use App\Modules\Files\Storage\StorageCardProps;
+use App\Modules\Files\Storage\UploadLocations;
 use App\Modules\Identity\AccountContentDeletion;
 use App\Modules\Identity\Erasure\AvailableEmailRule;
 use App\Modules\Identity\Erasure\ErasureSchedule;
@@ -57,6 +59,8 @@ class ClientsController extends Controller
         private readonly ClientAccounts $clients,
         private readonly ErasureSchedule $erasure,
         private readonly DateInput $dates,
+        private readonly StorageCardProps $storageCard,
+        private readonly UploadLocations $uploadLocations,
     ) {}
 
     public function index(Request $request): Response
@@ -261,10 +265,30 @@ class ClientsController extends Controller
                 ->where('user_id', $client->id)
                 ->pluck('value', 'client_custom_field_id'),
             'content' => $this->accountContent->summarize($client),
+            'storage' => $this->storageCard->for($request->user(), $client),
             'reassign_candidates' => $request->user()?->can('delete_clients') === true
                 ? $this->accountDeletion->candidates($request->user(), $client->id)
                 : [],
         ]);
+    }
+
+    /**
+     * Replaces the client's locations with the posted ones, in the posted
+     * order. Left alone when the form did not send the list, which is what
+     * a form without the card (or an editor who may not change it) does.
+     */
+    private function saveStorageLocations(Request $request, User $editor, User $client): void
+    {
+        if (! $request->has('storage_location_ids') || ! $this->uploadLocations->canAssign($editor)) {
+            return;
+        }
+
+        $validated = $request->validate([
+            'storage_location_ids' => ['present', 'array'],
+            'storage_location_ids.*' => ['integer', 'distinct', Rule::exists('storage_locations', 'id')],
+        ]);
+
+        $this->uploadLocations->replacePersonal($client, array_map(intval(...), $validated['storage_location_ids']));
     }
 
     public function update(Request $request, User $client): RedirectResponse
@@ -354,6 +378,8 @@ class ClientsController extends Controller
         }
 
         app(ClientCustomFieldInput::class)->writeAll($client, $validated['custom_field_values'] ?? []);
+
+        $this->saveStorageLocations($request, $editor, $client);
 
         $this->activity->log(Action::UserUpdated, subject: $client);
 

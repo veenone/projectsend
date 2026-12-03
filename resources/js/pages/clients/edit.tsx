@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
 import { SavedIndicator } from '@/components/save-button';
+import { StorageLocationsCard, type StorageProps } from '@/components/storage-locations-card';
 import { TwoFactorResetPanel } from '@/components/two-factor-reset-panel';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -35,11 +36,13 @@ interface ClientsEditProps {
     custom_fields: CustomFieldDefinition[];
     custom_field_values: Record<string, string>;
     content: { files: number; folders: number };
+    /** Null where this edition has no storage locations. */
+    storage: StorageProps | null;
     reassign_candidates: ReassignCandidate[];
 }
 
 interface ClientFormData {
-    [key: string]: string | boolean | Record<string, string>;
+    [key: string]: string | boolean | Record<string, string> | number[] | undefined;
     name: string;
     email: string;
     active: boolean;
@@ -48,6 +51,9 @@ interface ClientFormData {
     storage_quota_mb: string;
     expires_at: string;
     custom_field_values: Record<string, string>;
+    // Sent only by an editor who may change them; left out, the server
+    // leaves the client's locations alone.
+    storage_location_ids?: number[];
 }
 
 export default function ClientsEdit({
@@ -57,6 +63,7 @@ export default function ClientsEdit({
     custom_fields,
     custom_field_values,
     content,
+    storage,
     reassign_candidates,
 }: ClientsEditProps) {
     const { t } = useTranslation();
@@ -83,6 +90,7 @@ export default function ClientsEdit({
         custom_field_values: Object.fromEntries(
             custom_fields.map((field) => [field.id, custom_field_values[field.id] ?? (field.type === 'checkbox' ? '0' : '')]),
         ),
+        ...(storage?.can_assign ? { storage_location_ids: storage.assigned_ids } : {}),
     });
 
     const quotaMb = Number(data.storage_quota_mb) || 0;
@@ -199,6 +207,15 @@ export default function ClientsEdit({
                         <InputError message={errors.storage_quota_mb} />
                     </div>
 
+                    {storage !== null && (
+                        <StorageLocationsCard
+                            storage={storage}
+                            value={data.storage_location_ids ?? storage.assigned_ids}
+                            onChange={(ids) => setData('storage_location_ids', ids)}
+                            error={errors.storage_location_ids}
+                        />
+                    )}
+
                     <TwoFactorResetPanel
                         enabled={client.two_factor_enabled}
                         name={client.name}
@@ -228,9 +245,9 @@ export default function ClientsEdit({
                                     name={client.name}
                                     content={content}
                                     candidates={reassign_candidates}
-                                    onConfirm={(choice) => {
+                                    onConfirm={(choice, visit) => {
                                         deleteForm.transform(() => choice);
-                                        deleteForm.delete(route('clients.destroy', client.id));
+                                        deleteForm.delete(route('clients.destroy', client.id), visit);
                                     }}
                                 />
                             ) : (
@@ -245,7 +262,8 @@ export default function ClientsEdit({
                                         name: client.name,
                                     })}
                                     confirmLabel={t('Delete client')}
-                                    onConfirm={() => deleteForm.delete(route('clients.destroy', client.id))}
+                                    errorField="account"
+                                    onConfirm={(visit) => deleteForm.delete(route('clients.destroy', client.id), visit)}
                                 />
                             ))}
 

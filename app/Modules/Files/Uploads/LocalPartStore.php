@@ -27,6 +27,10 @@ use Throwable;
  */
 class LocalPartStore
 {
+    public function __construct(
+        private readonly UploadContextHandlers $contexts,
+    ) {}
+
     /**
      * Said twice, because a full temp volume can announce itself in the
      * middle of the copy or only when the last buffer is flushed.
@@ -240,9 +244,18 @@ class LocalPartStore
                 throw new RuntimeException('Could not reopen assembled file.');
             }
 
-            $diskEvent = new ResolvingUploadDisk($session->user);
+            $context = $session->context();
+            $diskEvent = new ResolvingUploadDisk($session->user, $session->storage_location_id, $context, $session->folder_id);
+            $contextDisk = $context !== null
+                ? $this->contexts->handlerFor($context->key)?->disk($session->user, $context->id)
+                : null;
+
+            if ($contextDisk !== null) {
+                $diskEvent->claim($contextDisk);
+            }
+
             Event::dispatch($diskEvent);
-            $disk = $diskEvent->disk;
+            $disk = $diskEvent->claimedDisk ?? $diskEvent->disk;
 
             // From the bytes, here, while they are still on this machine.
             // Read back from an external disk afterwards, the type is the

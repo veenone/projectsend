@@ -4,16 +4,17 @@ declare(strict_types=1);
 
 namespace App\Modules\Files;
 
-use App\Modules\Files\Access\ClientIdentityScope;
 use App\Models\User;
-use App\Modules\Files\Events\FileBecameAvailable;
-use App\Modules\Files\Folders\ClientHomeFolders;
-use App\Modules\Files\Events\FileWasStored;
-use App\Modules\Files\Listeners\AnnounceAvailableFile;
+use App\Modules\Files\Access\ClientIdentityScope;
+use App\Modules\Files\Access\LibraryVisibilityRules;
 use App\Modules\Files\Access\StaffLibraryScope;
+use App\Modules\Files\Events\FileBecameAvailable;
+use App\Modules\Files\Events\FileWasStored;
+use App\Modules\Files\Folders\ClientHomeFolders;
+use App\Modules\Files\Jobs\ScanFileJob;
+use App\Modules\Files\Listeners\AnnounceAvailableFile;
 use App\Modules\Files\Models\File;
 use App\Modules\Files\Models\Folder;
-use App\Modules\Files\Jobs\ScanFileJob;
 use App\Modules\Files\Notifications\FileShareDigestNotification;
 use App\Modules\Files\Notifications\FileSharedNotification;
 use App\Modules\Files\Notifications\NewVersionAvailableNotification;
@@ -24,6 +25,7 @@ use App\Modules\Files\Scanning\ScanStatus;
 use App\Modules\Files\Scanning\VirusScanner;
 use App\Modules\Files\Thumbnails\Events\ImageRenderingChanged;
 use App\Modules\Files\Thumbnails\RenderedImageCache;
+use App\Modules\Files\Uploads\UploadContextHandlers;
 use App\Modules\Notifications\NotificationTypeDefinition;
 use App\Modules\Notifications\NotificationTypeRegistry;
 use Illuminate\Support\Facades\Event;
@@ -41,6 +43,16 @@ class FilesServiceProvider extends ServiceProvider
         // reached twice. Scoped rather than a singleton so a long-lived
         // queue worker starts each job with an empty memo.
         $this->app->scoped(StaffLibraryScope::class);
+
+        // A singleton: packages register their rules once at boot, and a
+        // queue worker must not drop them between jobs. The per-viewer
+        // memo lives in StaffLibraryScope, which is scoped.
+        $this->app->singleton(LibraryVisibilityRules::class);
+
+        // A singleton, unlike its neighbours: what it holds is registered
+        // once at boot by whoever owns an upload context, not built up
+        // per request.
+        $this->app->singleton(UploadContextHandlers::class);
 
         // Same lifetime, same reason: the identity rule memoises a roster
         // per viewer and the file listings ask it once per row.
